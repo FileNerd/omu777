@@ -1,0 +1,529 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             'email' in request.auth.token &&
+             request.auth.token.email == 'mr1513spy@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isModerator() {
+      return isAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/moderators/$(request.auth.uid)));
+    }
+
+    function isNotSuspended() {
+      return isSignedIn() && !exists(/databases/$(database)/documents/suspended_users/$(request.auth.uid));
+    }
+
+    function isTimestampBound(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 30 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+             data.role is string && data.role in ['explorer', 'moderator', 'admin'] &&
+             data.suspended is bool &&
+             isOptionalString(data, 'avatarData', 220000) &&
+             isOptionalString(data, 'biography', 500) &&
+             isOptionalString(data, 'state', 60) &&
+             isTimestampBound(data.createdAt) &&
+             isTimestampBound(data.updatedAt);
+    }
+
+    function isValidUsernameClaim(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 30 &&
+             isTimestampBound(data.createdAt);
+    }
+
+    function isValidRoleGrant(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             isOptionalString(data, 'reason', 300) &&
+             isTimestampBound(data.createdAt);
+    }
+
+    function isValidCategory(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+             data.description is string && data.description.size() <= 300 &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isTimestampBound(data.createdAt);
+    }
+
+    function isValidLocation(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 140 &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 600 &&
+             data.state is string && data.state.size() >= 2 && data.state.size() <= 60 &&
+             data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             data.coordinatesProtected is bool &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+             data.tags is list && data.tags.size() <= 10 &&
+             data.condition in ['maintained', 'partially_abandoned', 'fully_abandoned', 'ruined', 'unknown'] &&
+             data.accessibility in ['public_access', 'private_property', 'restricted_access', 'requires_permission', 'unknown'] &&
+             data.safetyHazards is list && data.safetyHazards.size() <= 12 &&
+             data.submittedBy is string && data.submittedBy.size() <= 128 &&
+             data.submittedByName is string && data.submittedByName.size() <= 80 &&
+             data.status in ['draft', 'pending_review', 'approved', 'rejected', 'requires_correction'] &&
+             data.mediaCount is int && data.mediaCount >= 0 && data.mediaCount <= 20 &&
+             (!('elevationMeters' in data) || (data.elevationMeters is number && data.elevationMeters >= -500 && data.elevationMeters <= 9000)) &&
+             (!('primaryImageData' in data) || (data.primaryImageData is string && data.primaryImageData.size() <= 250000)) &&
+             (!('historicalBackground' in data) || (data.historicalBackground is string && data.historicalBackground.size() <= 4000)) &&
+             (!('localLegends' in data) || (data.localLegends is string && data.localLegends.size() <= 4000)) &&
+             (!('paranormalClaims' in data) || (data.paranormalClaims is string && data.paranormalClaims.size() <= 4000)) &&
+             isTimestampBound(data.createdAt) &&
+             isTimestampBound(data.updatedAt) &&
+             (!('approvedAt' in data) || isTimestampBound(data.approvedAt));
+    }
+
+    function isValidLocationMedia(data) {
+      return data.locationId is string && data.locationId.size() >= 1 && data.locationId.size() <= 128 &&
+             data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+             data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 80 &&
+             data.mediaData is string && data.mediaData.size() >= 10 && data.mediaData.size() <= 250000 &&
+             data.mediaType is string && data.mediaType in ['location_photo', 'historical_photo', 'architectural_photo', 'landscape_photo'] &&
+             isOptionalString(data, 'caption', 300) &&
+             isTimestampBound(data.createdAt);
+    }
+
+    function isValidSavedLocation(data) {
+      return data.locationId is string && data.locationId.size() >= 1 && data.locationId.size() <= 128 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.collectionName is string && data.collectionName.size() >= 1 && data.collectionName.size() <= 60 &&
+             data.state is string && data.state.size() >= 1 && data.state.size() <= 60 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             isTimestampBound(data.createdAt);
+    }
+
+    function isValidReport(data) {
+      return data.locationId is string && data.locationId.size() >= 1 && data.locationId.size() <= 128 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.reportedBy is string && data.reportedBy.size() >= 1 && data.reportedBy.size() <= 128 &&
+             data.reportType is string && data.reportType in ['inaccurate_info', 'unsafe_location', 'private_trespass', 'inappropriate_media', 'duplicate'] &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+             data.status is string && data.status in ['open', 'reviewing', 'resolved', 'dismissed'] &&
+             isOptionalString(data, 'resolutionNotes', 500) &&
+             isTimestampBound(data.createdAt) &&
+             isTimestampBound(data.updatedAt);
+    }
+
+    function isValidEditSuggestion(data) {
+      return data.locationId is string && data.locationId.size() >= 1 && data.locationId.size() <= 128 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.suggestedBy is string && data.suggestedBy.size() >= 1 && data.suggestedBy.size() <= 128 &&
+             data.suggestedByName is string && data.suggestedByName.size() >= 1 && data.suggestedByName.size() <= 80 &&
+             data.fieldSummary is string && data.fieldSummary.size() >= 2 && data.fieldSummary.size() <= 200 &&
+             isOptionalString(data, 'proposedHistoricalBackground', 4000) &&
+             isOptionalString(data, 'proposedLocalLegends', 4000) &&
+             isOptionalString(data, 'proposedCondition', 60) &&
+             isOptionalString(data, 'proposedAccessibility', 60) &&
+             isOptionalString(data, 'proposedSafetyNote', 1000) &&
+             data.rationale is string && data.rationale.size() >= 5 && data.rationale.size() <= 1000 &&
+             data.status is string && data.status in ['pending', 'approved', 'rejected'] &&
+             isOptionalString(data, 'reviewedBy', 128) &&
+             isTimestampBound(data.createdAt) &&
+             isTimestampBound(data.updatedAt);
+    }
+
+    function isValidHistory(data) {
+      return data.locationId is string && data.locationId.size() >= 1 && data.locationId.size() <= 128 &&
+             data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120 &&
+             data.changedBy is string && data.changedBy.size() >= 1 && data.changedBy.size() <= 128 &&
+             data.changedByName is string && data.changedByName.size() >= 1 && data.changedByName.size() <= 80 &&
+             data.changeDescription is string && data.changeDescription.size() >= 3 && data.changeDescription.size() <= 500 &&
+             data.previousStatus is string && data.previousStatus.size() <= 40 &&
+             data.newStatus is string && data.newStatus.size() >= 1 && data.newStatus.size() <= 40 &&
+             isTimestampBound(data.createdAt);
+    }
+
+    function isValidCommunityPost(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 5 && data.body.size() <= 3000 &&
+             data.topic is string && data.topic in ['History', 'Folklore', 'Field Report', 'Route Safety', 'Architecture'] &&
+             isOptionalString(data, 'relatedLocationId', 128) &&
+             isOptionalString(data, 'relatedLocationName', 120) &&
+             data.replyCount is int && data.replyCount >= 0 &&
+             isTimestampBound(data.createdAt) &&
+             isTimestampBound(data.updatedAt);
+    }
+
+    function isValidCommunityReply(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1500 &&
+             isTimestampBound(data.createdAt);
+    }
+
+    function isValidUserActivity(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.activityType is string && data.activityType.size() >= 2 && data.activityType.size() <= 60 &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 300 &&
+             isOptionalString(data, 'relatedLocationId', 128) &&
+             isTimestampBound(data.createdAt);
+    }
+
+    function isValidPlatformConfig(data) {
+      return isOptionalString(data, 'maintenanceBanner', 300) &&
+             data.submissionsOpen is bool &&
+             data.requireModeration is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isTimestampBound(data.updatedAt);
+    }
+
+    // --- COLLECTIONS ---
+
+    match /profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().role == 'explorer' &&
+                       incoming().suspended == false &&
+                       incoming().keys().hasAll(['userId', 'username', 'fullName', 'role', 'suspended', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'fullName', 'avatarData', 'biography', 'state', 'role', 'suspended', 'createdAt', 'updatedAt']) &&
+                       isValidProfile(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           request.auth.uid == userId &&
+                           incoming().role == existing().role &&
+                           incoming().suspended == existing().suspended &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['username', 'fullName', 'avatarData', 'biography', 'state', 'updatedAt'])
+                         ) ||
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'suspended', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /usernames/{usernameKey} {
+      allow get: if isSignedIn() && isValidId(usernameKey);
+      allow create: if isSignedIn() &&
+                       isValidId(usernameKey) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'username', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'createdAt']) &&
+                       isValidUsernameClaim(incoming());
+      allow delete: if isSignedIn() && isValidId(usernameKey) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(userId) && isValidRoleGrant(incoming()) &&
+                               incoming().keys().hasAll(['userId', 'grantedBy', 'createdAt']) &&
+                               incoming().keys().hasOnly(['userId', 'grantedBy', 'reason', 'createdAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /moderators/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(userId) && isValidRoleGrant(incoming()) &&
+                               incoming().keys().hasAll(['userId', 'grantedBy', 'createdAt']) &&
+                               incoming().keys().hasOnly(['userId', 'grantedBy', 'reason', 'createdAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /suspended_users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(userId) && isValidRoleGrant(incoming()) &&
+                               incoming().keys().hasAll(['userId', 'grantedBy', 'createdAt']) &&
+                               incoming().keys().hasOnly(['userId', 'grantedBy', 'reason', 'createdAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
+                       incoming().keys().hasAll(['name', 'description', 'iconKey', 'createdBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['name', 'description', 'iconKey', 'createdBy', 'createdAt']);
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'iconKey']);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /locations/{locationId} {
+      allow get: if isSignedIn() && isValidId(locationId) &&
+                    (existing().status == 'approved' || existing().submittedBy == request.auth.uid || isModerator());
+      allow list: if isSignedIn() &&
+                     (resource.data.status == 'approved' || resource.data.submittedBy == request.auth.uid || isModerator());
+      allow create: if isSignedIn() &&
+                       isValidId(locationId) &&
+                       isValidLocation(incoming()) &&
+                       incoming().submittedBy == request.auth.uid &&
+                       incoming().status in ['draft', 'pending_review'] &&
+                       incoming().keys().hasAll([
+                         'name', 'slug', 'description', 'state', 'district', 'latitude', 'longitude',
+                         'coordinatesProtected', 'category', 'tags', 'condition', 'accessibility',
+                         'safetyHazards', 'submittedBy', 'submittedByName', 'status', 'mediaCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'alternativeName', 'slug', 'description', 'state', 'district', 'tehsil',
+                         'village', 'landmark', 'latitude', 'longitude', 'elevationMeters',
+                         'coordinatesProtected', 'category', 'tags', 'historicalBackground',
+                         'knownHistory', 'localLegends', 'paranormalClaims', 'reportedIncidents',
+                         'architecturalInfo', 'whyInteresting', 'additionalNotes', 'condition',
+                         'accessibility', 'safetyHazards', 'informationSources', 'submittedBy',
+                         'submittedByName', 'status', 'moderationNotes', 'mediaCount',
+                         'primaryImageData', 'createdAt', 'updatedAt', 'approvedAt'
+                       ]) &&
+                       isNotSuspended();
+      allow update: if isSignedIn() &&
+                       isValidId(locationId) &&
+                       isValidLocation(incoming()) &&
+                       incoming().submittedBy == existing().submittedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isModerator() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'alternativeName', 'slug', 'description', 'state', 'district', 'tehsil',
+                             'village', 'landmark', 'latitude', 'longitude', 'elevationMeters',
+                             'coordinatesProtected', 'category', 'tags', 'historicalBackground',
+                             'knownHistory', 'localLegends', 'paranormalClaims', 'reportedIncidents',
+                             'architecturalInfo', 'whyInteresting', 'additionalNotes', 'condition',
+                             'accessibility', 'safetyHazards', 'informationSources', 'status',
+                             'moderationNotes', 'mediaCount', 'primaryImageData', 'updatedAt', 'approvedAt'
+                           ])
+                         ) ||
+                         (
+                           existing().submittedBy == request.auth.uid &&
+                           existing().status in ['draft', 'requires_correction', 'rejected'] &&
+                           incoming().status in ['draft', 'pending_review'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'alternativeName', 'slug', 'description', 'state', 'district', 'tehsil',
+                             'village', 'landmark', 'latitude', 'longitude', 'elevationMeters',
+                             'coordinatesProtected', 'category', 'tags', 'historicalBackground',
+                             'knownHistory', 'localLegends', 'paranormalClaims', 'reportedIncidents',
+                             'architecturalInfo', 'whyInteresting', 'additionalNotes', 'condition',
+                             'accessibility', 'safetyHazards', 'informationSources', 'status',
+                             'mediaCount', 'primaryImageData', 'updatedAt'
+                           ]) &&
+                           isNotSuspended()
+                         ) ||
+                         (
+                           existing().submittedBy == request.auth.uid &&
+                           incoming().status == existing().status &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['mediaCount', 'primaryImageData', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isSignedIn() && isValidId(locationId) &&
+                       (isAdmin() || (existing().submittedBy == request.auth.uid && existing().status == 'draft'));
+    }
+
+    match /location_media/{mediaId} {
+      allow get: if isSignedIn() && isValidId(mediaId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(mediaId) &&
+                       isValidLocationMedia(incoming()) &&
+                       incoming().uploadedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['locationId', 'uploadedBy', 'uploadedByName', 'mediaData', 'mediaType', 'createdAt']) &&
+                       incoming().keys().hasOnly(['locationId', 'uploadedBy', 'uploadedByName', 'mediaData', 'mediaType', 'caption', 'createdAt']) &&
+                       isNotSuspended() &&
+                       exists(/databases/$(database)/documents/locations/$(incoming().locationId));
+      allow delete: if isSignedIn() && isValidId(mediaId) && (existing().uploadedBy == request.auth.uid || isModerator());
+    }
+
+    match /users/{userId}/saved_locations/{locationId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(locationId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(locationId) &&
+                       request.auth.uid == userId &&
+                       isValidSavedLocation(incoming()) &&
+                       incoming().keys().hasAll(['locationId', 'locationName', 'collectionName', 'state', 'category', 'createdAt']) &&
+                       incoming().keys().hasOnly(['locationId', 'locationName', 'collectionName', 'state', 'category', 'createdAt']);
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(locationId) &&
+                       request.auth.uid == userId &&
+                       isValidSavedLocation(incoming()) &&
+                       incoming().locationId == existing().locationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['collectionName']);
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(locationId) && request.auth.uid == userId;
+    }
+
+    match /location_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) &&
+                    (existing().reportedBy == request.auth.uid || isModerator());
+      allow list: if isSignedIn() &&
+                     (resource.data.reportedBy == request.auth.uid || isModerator());
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       incoming().reportedBy == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().keys().hasAll(['locationId', 'locationName', 'reportedBy', 'reportType', 'description', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['locationId', 'locationName', 'reportedBy', 'reportType', 'description', 'status', 'resolutionNotes', 'createdAt', 'updatedAt']) &&
+                       isNotSuspended();
+      allow update: if isModerator() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       incoming().reportedBy == existing().reportedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNotes', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    match /location_edit_suggestions/{suggestionId} {
+      allow get: if isSignedIn() && isValidId(suggestionId) &&
+                    (existing().suggestedBy == request.auth.uid || isModerator());
+      allow list: if isSignedIn() &&
+                     (resource.data.suggestedBy == request.auth.uid || isModerator());
+      allow create: if isSignedIn() &&
+                       isValidId(suggestionId) &&
+                       isValidEditSuggestion(incoming()) &&
+                       incoming().suggestedBy == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll(['locationId', 'locationName', 'suggestedBy', 'suggestedByName', 'fieldSummary', 'rationale', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['locationId', 'locationName', 'suggestedBy', 'suggestedByName', 'fieldSummary', 'proposedHistoricalBackground', 'proposedLocalLegends', 'proposedCondition', 'proposedAccessibility', 'proposedSafetyNote', 'rationale', 'status', 'reviewedBy', 'createdAt', 'updatedAt']) &&
+                       isNotSuspended();
+      allow update: if isModerator() &&
+                       isValidId(suggestionId) &&
+                       isValidEditSuggestion(incoming()) &&
+                       incoming().suggestedBy == existing().suggestedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(suggestionId);
+    }
+
+    match /location_history/{historyId} {
+      allow get: if isSignedIn() && isValidId(historyId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(historyId) &&
+                       isValidHistory(incoming()) &&
+                       incoming().changedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['locationId', 'locationName', 'changedBy', 'changedByName', 'changeDescription', 'previousStatus', 'newStatus', 'createdAt']) &&
+                       incoming().keys().hasOnly(['locationId', 'locationName', 'changedBy', 'changedByName', 'changeDescription', 'previousStatus', 'newStatus', 'createdAt']);
+    }
+
+    match /community_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidCommunityPost(incoming()) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().replyCount == 0 &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'title', 'body', 'topic', 'replyCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'title', 'body', 'topic', 'relatedLocationId', 'relatedLocationName', 'replyCount', 'createdAt', 'updatedAt']) &&
+                       isNotSuspended();
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidCommunityPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           existing().authorId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'topic', 'updatedAt'])
+                         ) ||
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'updatedAt']) &&
+                           incoming().replyCount == existing().replyCount + 1
+                         ) ||
+                         isModerator()
+                       );
+      allow delete: if isSignedIn() && isValidId(postId) && (existing().authorId == request.auth.uid || isModerator());
+
+      match /replies/{replyId} {
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(replyId);
+        allow list: if isSignedIn();
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(replyId) &&
+                         isValidCommunityReply(incoming()) &&
+                         incoming().postId == postId &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().keys().hasAll(['postId', 'authorId', 'authorName', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorId', 'authorName', 'body', 'createdAt']) &&
+                         isNotSuspended() &&
+                         exists(/databases/$(database)/documents/community_posts/$(postId));
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(replyId) && (existing().authorId == request.auth.uid || isModerator());
+      }
+    }
+
+    match /user_activity/{activityId} {
+      allow get: if isSignedIn() && isValidId(activityId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(activityId) &&
+                       isValidUserActivity(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'activityType', 'description', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'activityType', 'description', 'relatedLocationId', 'createdAt']);
+    }
+
+    match /platform_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+                               isValidId(configId) &&
+                               isValidPlatformConfig(incoming()) &&
+                               incoming().keys().hasAll(['submissionsOpen', 'requireModeration', 'updatedBy', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['maintenanceBanner', 'submissionsOpen', 'requireModeration', 'updatedBy', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+  }
+}

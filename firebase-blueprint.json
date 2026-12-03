@@ -1,0 +1,310 @@
+{
+  "entities": {
+    "ExplorerProfile": {
+      "title": "ExplorerProfile",
+      "description": "Public-safe explorer profile without private PII such as email.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "username": { "type": "string", "description": "Unique lowercase/alphanumeric handle (3-30 chars)" },
+        "fullName": { "type": "string", "description": "Explorer display name" },
+        "avatarData": { "type": "string", "description": "Optional compressed JPEG data URI" },
+        "biography": { "type": "string", "description": "Explorer bio" },
+        "state": { "type": "string", "description": "Home state in India" },
+        "role": { "type": "string", "enum": ["explorer", "moderator", "admin"] },
+        "suspended": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "username", "fullName", "role", "suspended", "createdAt", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Uniqueness reservation for explorer usernames.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "createdAt"]
+    },
+    "RoleGrant": {
+      "title": "RoleGrant",
+      "description": "Authoritative RBAC marker document in admins, moderators, or suspended_users.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "grantedBy", "createdAt"]
+    },
+    "CategoryItem": {
+      "title": "CategoryItem",
+      "description": "Admin-managed location classification category.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "iconKey", "createdBy", "createdAt"]
+    },
+    "LocationEntry": {
+      "title": "LocationEntry",
+      "description": "Community-submitted Himalayan place with strict separation of historical facts and folklore.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "alternativeName": { "type": "string" },
+        "slug": { "type": "string" },
+        "description": { "type": "string" },
+        "state": { "type": "string" },
+        "district": { "type": "string" },
+        "tehsil": { "type": "string" },
+        "village": { "type": "string" },
+        "landmark": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "elevationMeters": { "type": "number" },
+        "coordinatesProtected": { "type": "boolean" },
+        "category": { "type": "string" },
+        "tags": { "type": "array" },
+        "historicalBackground": { "type": "string" },
+        "knownHistory": { "type": "string" },
+        "localLegends": { "type": "string" },
+        "paranormalClaims": { "type": "string" },
+        "reportedIncidents": { "type": "string" },
+        "architecturalInfo": { "type": "string" },
+        "whyInteresting": { "type": "string" },
+        "additionalNotes": { "type": "string" },
+        "condition": { "type": "string", "enum": ["maintained", "partially_abandoned", "fully_abandoned", "ruined", "unknown"] },
+        "accessibility": { "type": "string", "enum": ["public_access", "private_property", "restricted_access", "requires_permission", "unknown"] },
+        "safetyHazards": { "type": "array" },
+        "informationSources": { "type": "string" },
+        "submittedBy": { "type": "string" },
+        "submittedByName": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "pending_review", "approved", "rejected", "requires_correction"] },
+        "moderationNotes": { "type": "string" },
+        "mediaCount": { "type": "integer" },
+        "primaryImageData": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "approvedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "description", "state", "district", "latitude", "longitude", "coordinatesProtected", "category", "tags", "condition", "accessibility", "safetyHazards", "submittedBy", "submittedByName", "status", "mediaCount", "createdAt", "updatedAt"]
+    },
+    "LocationMedia": {
+      "title": "LocationMedia",
+      "description": "Compressed explorer photograph attached to a location.",
+      "type": "object",
+      "properties": {
+        "locationId": { "type": "string" },
+        "uploadedBy": { "type": "string" },
+        "uploadedByName": { "type": "string" },
+        "mediaData": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["location_photo", "historical_photo", "architectural_photo", "landscape_photo"] },
+        "caption": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["locationId", "uploadedBy", "uploadedByName", "mediaData", "mediaType", "createdAt"]
+    },
+    "SavedLocation": {
+      "title": "SavedLocation",
+      "description": "User's bookmarked location organized into personal collections.",
+      "type": "object",
+      "properties": {
+        "locationId": { "type": "string" },
+        "locationName": { "type": "string" },
+        "collectionName": { "type": "string" },
+        "state": { "type": "string" },
+        "category": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["locationId", "locationName", "collectionName", "state", "category", "createdAt"]
+    },
+    "LocationReport": {
+      "title": "LocationReport",
+      "description": "Misinformation, safety, or trespass report submitted by an explorer.",
+      "type": "object",
+      "properties": {
+        "locationId": { "type": "string" },
+        "locationName": { "type": "string" },
+        "reportedBy": { "type": "string" },
+        "reportType": { "type": "string", "enum": ["inaccurate_info", "unsafe_location", "private_trespass", "inappropriate_media", "duplicate"] },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "resolutionNotes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["locationId", "locationName", "reportedBy", "reportType", "description", "status", "createdAt", "updatedAt"]
+    },
+    "LocationEditSuggestion": {
+      "title": "LocationEditSuggestion",
+      "description": "Community-proposed historical correction or update for moderator comparison.",
+      "type": "object",
+      "properties": {
+        "locationId": { "type": "string" },
+        "locationName": { "type": "string" },
+        "suggestedBy": { "type": "string" },
+        "suggestedByName": { "type": "string" },
+        "fieldSummary": { "type": "string" },
+        "proposedHistoricalBackground": { "type": "string" },
+        "proposedLocalLegends": { "type": "string" },
+        "proposedCondition": { "type": "string" },
+        "proposedAccessibility": { "type": "string" },
+        "proposedSafetyNote": { "type": "string" },
+        "rationale": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["locationId", "locationName", "suggestedBy", "suggestedByName", "fieldSummary", "rationale", "status", "createdAt", "updatedAt"]
+    },
+    "LocationHistory": {
+      "title": "LocationHistory",
+      "description": "Immutable edit and moderation history log for a location.",
+      "type": "object",
+      "properties": {
+        "locationId": { "type": "string" },
+        "locationName": { "type": "string" },
+        "changedBy": { "type": "string" },
+        "changedByName": { "type": "string" },
+        "changeDescription": { "type": "string" },
+        "previousStatus": { "type": "string" },
+        "newStatus": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["locationId", "locationName", "changedBy", "changedByName", "changeDescription", "previousStatus", "newStatus", "createdAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Community forum discussion thread on Himalayan history, folklore, and route safety.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "topic": { "type": "string" },
+        "relatedLocationId": { "type": "string" },
+        "relatedLocationName": { "type": "string" },
+        "replyCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "title", "body", "topic", "replyCount", "createdAt", "updatedAt"]
+    },
+    "CommunityReply": {
+      "title": "CommunityReply",
+      "description": "Reply to a community discussion thread.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "authorName", "body", "createdAt"]
+    },
+    "UserActivity": {
+      "title": "UserActivity",
+      "description": "Real database-backed activity audit record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "activityType": { "type": "string" },
+        "description": { "type": "string" },
+        "relatedLocationId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "activityType", "description", "createdAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Admin-controlled platform configuration flags.",
+      "type": "object",
+      "properties": {
+        "maintenanceBanner": { "type": "string" },
+        "submissionsOpen": { "type": "boolean" },
+        "requireModeration": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["submissionsOpen", "requireModeration", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/ExplorerProfile" },
+      "description": "Explorer public profiles without private PII"
+    },
+    "/usernames/{usernameKey}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique lowercase username claims"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/RoleGrant" },
+      "description": "Administrator privilege markers"
+    },
+    "/moderators/{userId}": {
+      "schema": { "$ref": "#/entities/RoleGrant" },
+      "description": "Moderator privilege markers"
+    },
+    "/suspended_users/{userId}": {
+      "schema": { "$ref": "#/entities/RoleGrant" },
+      "description": "Suspended account markers"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CategoryItem" },
+      "description": "Custom admin-managed categories"
+    },
+    "/locations/{locationId}": {
+      "schema": { "$ref": "#/entities/LocationEntry" },
+      "description": "Community-submitted Himalayan places"
+    },
+    "/location_media/{mediaId}": {
+      "schema": { "$ref": "#/entities/LocationMedia" },
+      "description": "Uploaded location photographs"
+    },
+    "/users/{userId}/saved_locations/{locationId}": {
+      "schema": { "$ref": "#/entities/SavedLocation" },
+      "description": "User saved locations and collections"
+    },
+    "/location_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/LocationReport" },
+      "description": "Reports for inaccurate or unsafe locations"
+    },
+    "/location_edit_suggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/LocationEditSuggestion" },
+      "description": "Proposed edits awaiting moderator review"
+    },
+    "/location_history/{historyId}": {
+      "schema": { "$ref": "#/entities/LocationHistory" },
+      "description": "Audit trail of location edits and moderation decisions"
+    },
+    "/community_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Community forum posts"
+    },
+    "/community_posts/{postId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/CommunityReply" },
+      "description": "Replies under a community forum post"
+    },
+    "/user_activity/{activityId}": {
+      "schema": { "$ref": "#/entities/UserActivity" },
+      "description": "Recorded explorer and admin activity log"
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Admin platform configuration"
+    }
+  }
+}

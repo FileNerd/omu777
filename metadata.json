@@ -1,0 +1,6 @@
+{
+  "name": "Tales of Pahad",
+  "description": "Community-driven Himalayan exploration journal, historical archive, and interactive OpenStreetMap discovery platform for Uttarakhand and Himachal Pradesh.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
